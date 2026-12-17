@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory() as work:
     try:
         for _ in range(100):
             if server.poll() is not None:
-                raise RuntimeError('REST server stopped during startup')
+                raise RuntimeError(f'REST server stopped: {server.returncode:#x}')
             try:
                 with urlopen('http://127.0.0.1:8080/health', timeout=1) as res:
                     if res.status == 200:

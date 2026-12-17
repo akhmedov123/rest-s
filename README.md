@@ -28,7 +28,7 @@ g++ -std=c++17 console/cac.cpp -o cac
 
 ## Сборка через CMake
 
-Понадобятся CMake 3.20+, компилятор C++17 и Python 3.9+ для дополнительных тестов. В Windows подойдёт Visual Studio 2022 с компонентом «Разработка классических приложений на C++». Для сервера в Linux требуется пакет libsqlite3-dev. В Windows загрузчик ищет sqlite3.dll, затем системную winsqlite3.dll.
+Понадобятся CMake 3.20+, компилятор C++17 и Python 3.9+ для дополнительных тестов. В Windows подойдёт Visual Studio 2022 с компонентом «Разработка классических приложений на C++». Для сервера в Linux требуется пакет libsqlite3-dev. В Windows загрузчик сначала использует системную winsqlite3.dll, при её отсутствии ищет sqlite3.dll рядом с программой и в системном каталоге.
 
 ~~~sh
 git clone -b код https://github.com/akhmedov123/rest-s.git

@@ -17,12 +17,15 @@
 
 int main() {
     // ---- 1. Инициализация ----
+    std::cerr << "[startup] Loading SQLite" << std::endl;
     if (!load_sqlite_dll()) { std::cerr << "[FATAL] SQLite loader failed\n"; return 1; }
+    std::cerr << "[startup] Opening database" << std::endl;
     if (!init_database())   { std::cerr << "[FATAL] Database init failed\n"; return 1; }
 
     sqlite3_exec(db, "DELETE FROM sessions;", nullptr, nullptr, nullptr);
 
     // ---- 2. Создаём сервер ----
+    std::cerr << "[startup] Creating HTTP server" << std::endl;
     httplib::Server svr;
 
     // ---- 3. Ограничение размера тела запроса ----
@@ -90,7 +93,11 @@ int main() {
     std::cout << "  Healthcheck: http://localhost:8080/health"  << std::endl;
     std::cout << "=============================================" << std::endl;
 
-    svr.listen("0.0.0.0", 8080);
+    if (!svr.listen("0.0.0.0", 8080)) {
+        std::cerr << "[FATAL] Cannot listen on port 8080" << std::endl;
+        sqlite3_close(db);
+        return 1;
+    }
 
     sqlite3_close(db);
     return 0;
