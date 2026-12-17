@@ -36,6 +36,8 @@ int main() {
 
     // ---- 5. Единый формат ошибок ----
     svr.set_error_handler([](const httplib::Request& req, httplib::Response& res) {
+        if (res.status == 400 && !res.body.empty() &&
+            req.path == "/api/v1.1/works/calc-individual") return;
         JObj o;
         o.int_("status", res.status);
         o.str("error", "Request failed");
