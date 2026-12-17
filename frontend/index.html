@@ -193,6 +193,13 @@
     white-space: pre-wrap; word-break: break-all;
     cursor: text;
   }
+#comparison { margin:12px 0; overflow:auto; color:#172e49; font-size:14px }
+#comparison table { width:100%; border-collapse:collapse; margin:10px 0 }
+#comparison th, #comparison td { padding:9px; text-align:right; white-space:nowrap; border-bottom:1px solid #dce3eb }
+#comparison th:first-child, #comparison td:first-child {text-align:left}
+#comparison th, #comparison tr:last-child {background:#edf3f9;font-weight:600}
+#comparison .under {color:#08724d}
+#comparison .over {color:#ac381c}
 </style>
 </head>
 <body>
@@ -230,6 +237,7 @@
       <span>Индивидуальное задание</span><span class="arrow">▶</span>
     </header>
     <div class="items">
+      <button onclick="loadPreset('channels')"><span class="method-tag post">POST</span>Сравнение каналов CAC</button>
       <button onclick="loadPreset('calc-ind')"><span class="method-tag post">POST</span>Расчёт по своему варианту</button>
       <button onclick="loadPreset('works-hist-ind')"><span class="method-tag get">GET</span>История по своему варианту</button>
     </div>
@@ -294,6 +302,7 @@ Content-Type: application/json</textarea>
 
   <div class="card">
     <h3>Ответ сервера</h3>
+    <div id="comparison" hidden></div>
     <div id="status-box" style="margin-bottom:10px;"></div>
     <div class="copy-wrap">
       <button class="copy-btn" onclick="copyField('response', this)">Копировать</button>
@@ -349,6 +358,17 @@ const PRESETS = {
     body: JSON.stringify({data: [1, 2, 3, 4, 5]}, null, 2)
   },
   "works-hist": { method: "GET", url: API + "/works/history?limit=10", body: "" },
+  "channels": {
+    method: "POST", url: API + "/works/calc-individual",
+    body: JSON.stringify({
+      planned_cac: 500,
+      channels: [
+        {name: "Поиск", marketing_spend: 24000, sales_cost: 6000, new_customers: 75},
+        {name: "Соцсети", marketing_spend: 15000, sales_cost: 3000, new_customers: 30},
+        {name: "Рассылки", marketing_spend: 9000, sales_cost: 3000, new_customers: 25}
+      ]
+    }, null, 2)
+  },
   "calc-ind": {
     method: "POST", url: API + "/works/calc-individual",
     body: JSON.stringify({
@@ -376,7 +396,43 @@ const PRESETS = {
   "run-tests":   { method: "GET", url: API + "/admin/run-tests", body: "" }
 };
 
+function showChannels(data) {
+  const box = document.getElementById("comparison");
+  box.hidden = true;
+  box.replaceChildren();
+  if (!Array.isArray(data?.channels) || !data.channels.length) return;
+  const money = n => n.toLocaleString("ru-RU", {minimumFractionDigits:2, maximumFractionDigits:2});
+  const plan = data.planned_cac !== undefined;
+  const heading = document.createElement("strong");
+  heading.textContent = plan ? "Плановый CAC — " + money(data.planned_cac) + " ₽" : "Сравнение каналов";
+  const table = document.createElement("table");
+  const header = table.insertRow();
+  const titles = ["Канал","Затраты, ₽","Клиенты","CAC, ₽"];
+  if (plan) titles.push("Отклонение, ₽");
+  for (const title of titles) {
+    const th = document.createElement("th");
+    th.textContent = title;
+    header.append(th);
+  }
+  for (const item of [...data.channels, {...data, name:"Итого"}]) {
+    const tr = table.insertRow();
+    for (const val of [item.name, money(item.total_cost), item.new_customers, money(item.cac)])
+      tr.insertCell().textContent = val;
+    if (plan) {
+      const td = tr.insertCell();
+      td.textContent = (item.deviation > 0 ? "+" : "") + money(item.deviation);
+      td.className = item.deviation > 0 ? "over" : item.deviation < 0 ? "under" : "";
+    }
+  }
+  const note = document.createElement("div");
+  note.textContent = "Минимальный CAC — " + data.best_channels.join(", ") +
+                     ". Максимальный CAC — " + data.worst_channels.join(", ") + ".";
+  box.append(heading,table,note);
+  box.hidden = false;
+}
 function loadPreset(name) {
+  showChannels(null);
+  document.getElementById("body").style.height = name === "channels" ? "270px" : "";
   const p = PRESETS[name];
   if (!p) return;
   document.getElementById("method").value = p.method;
@@ -444,6 +500,7 @@ function buildCurl(method, url, body, token) {
 }
 
 async function send() {
+  showChannels(null);
   const method = document.getElementById("method").value;
   const url    = document.getElementById("url").value;
   const body   = document.getElementById("body").value.trim();
@@ -472,7 +529,11 @@ async function send() {
       `<span class="status ${cls}">${res.status} ${res.statusText}</span> ` +
       `<span style="font-size:12px;color:#6b7280;">${ms} мс</span>`;
 
-    try { respBox.textContent = JSON.stringify(JSON.parse(text), null, 2); }
+    try {
+      const parsed = JSON.parse(text);
+      respBox.textContent = JSON.stringify(parsed, null, 2);
+      if (res.ok && url.endsWith("/works/calc-individual")) showChannels(parsed);
+    }
     catch { respBox.textContent = text; }
 
     if (url.endsWith("/auth/login") && res.ok) {

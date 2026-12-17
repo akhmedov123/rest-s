@@ -64,6 +64,52 @@ for i, body in enumerate(bad,1):
     print('%02d 400 %s' % (i,error))
 assert before == call(history, token=user)
 assert other == call(history, token=admin)
+# Multi-channel contract, including escaped Russian names and ties.
+def channel(name, m, s, n):
+    return dict(name=name, **sample(m, s, n))
+
+rows = [channel('Поиск',24000,6000,75),channel('Соцсети',15000,3000,30),
+        channel('Рассылки',9000,3000,25)]
+request = dict(channels=rows,planned_cac=500)
+out = call(calc, request, user)
+assert (out['total_cost'],out['new_customers'],out['cac']) == (60000,130,461.54)
+assert out['deviation'] == -38.46 and out['planned_cac'] == 500
+assert out['best_channels'] == ['Поиск'] and out['worst_channels'] == ['Соцсети']
+assert [v['cac'] for v in out['channels']] == [400,600,480]
+assert [v['deviation'] for v in out['channels']] == [-100,100,-20]
+saved = call(history,token=user)[0]
+assert saved['input'] == request and saved['result'] == out
+tie = [channel('A',1,0,3),channel('B',0,1,3)]
+out = call(calc,dict(channels=tie),user)
+assert out['best_channels'] == out['worst_channels'] == ['A','B']
+assert 'deviation' not in out and 'deviation' not in out['channels'][0]
+out = call(calc,dict(channels=[channel('Z',0.01,0,2)],planned_cac=0),user)
+assert out['deviation'] == 0.01
+big = [channel(str(i),10**12,10**12,10**9) for i in range(32)]
+out = call(calc,dict(channels=big),user)
+assert (out['total_cost'],out['new_customers'],out['cac']) == (64*10**12,32*10**9,2000)
+assert len(out['best_channels']) == 32
+out = call(calc,dict(sample(),planned_cac=500),user)
+assert out['deviation'] == 0
+out = call(calc,dict(channels=[channel('X',0.01,0,2),channel('Y',0,0,1)]),user)
+assert out['cac'] == 0
+before = call(history,token=user)
+invalid = [
+    {'channels':[]}, {'channels':{}}, {'channels':[{}]},
+    {'channels':[rows[0],rows[0]]}, {'channels':big+[rows[0]]},
+    {'channels':[channel('',1,2,3)]}, {'channels':[channel(' A',1,2,3)]},
+    {'channels':[channel('X'*61,1,2,3)]}, {'channels':[channel('A',1,2,0)]},
+    {'channels':[channel('A',1,2,2.5)]}, {'channels':[channel('A',-1,2,3)]},
+    dict(request,planned_cac=-1),dict(request,planned_cac=10**12+0.01),
+    dict(request,planned_cac='500'),dict(request,marketing_spend=0),
+    dict(request,extra=1),dict(channels=[dict(rows[0],extra=0)]),
+    '{"channels":[{"name":"A","name":"B"}]}',
+    '{"channels":[',dict(channels=[channel('A"B',1,2,3)])]
+for body in invalid:
+    assert call(calc,body,user,400)['error'] != 'Request failed'
+assert before == call(history,token=user)
+assert other == call(history,token=admin)
+print('Extended API: 6 valid + 20 invalid cases passed')
 call('auth/logout', {}, user)
 call(history, token=user, status=401)
 print('History isolation and logout OK')
